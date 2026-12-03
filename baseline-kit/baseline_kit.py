@@ -22,12 +22,14 @@
 import argparse
 import csv
 import json
+import time
 import os
 import statistics
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
+import http.client
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -120,18 +122,114 @@ def load_config(path):
 
 # ---------------------------------------------------------------- HTTP
 
-def http_json(url, token=None, timeout=30):
+def http_json(url, token=None, timeout=30, retries=3):
+    """带重试的 GET。大响应偶发被代理截断（IncompleteRead），重试通常能过。
+    4xx 不重试——鉴权或配额问题重试也没用，只会拖慢报错。"""
     req = urllib.request.Request(url)
     if token:
         req.add_header("Authorization", "Bearer " + token)
     req.add_header("Accept", "application/json")
     req.add_header("User-Agent", "baseline-kit/1.0")
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        body = e.read().decode("utf-8", "ignore")[:200]
-        raise RuntimeError("HTTP %s for %s | %s" % (e.code, url, body))
+
+    last_err = None
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "ignore")[:200]
+            if 400 <= e.code < 500:
+                raise RuntimeError("HTTP %s for %s | %s" % (e.code, url, body))
+            last_err = "HTTP %s for %s | %s" % (e.code, url, body)
+        except (http.client.IncompleteRead, urllib.error.URLError,
+                TimeoutError, ConnectionError, OSError) as e:
+            last_err = "%s: %s" % (type(e).__name__, e)
+        if attempt < retries - 1:
+            time.sleep(1 + attempt)
+    raise RuntimeError("请求失败（已重试 %d 次）：%s | %s" % (retries, last_err, url))
+
+
+# ---------------------------------------------------------------- 导出：Issue 与部署状态
+
+def label_to_stage(labels, pre_label="found-in:pre", post_label="found-in:post"):
+    """标签决定缺陷在哪一阶段被发现。
+    两个标签都有时按 post 算——"上线后才发现"是更严重的事实，
+    不该被 pre 标签冲淡。"""
+    low = {str(x).lower() for x in labels}
+    if post_label.lower() in low:
+        return "post"
+    if pre_label.lower() in low:
+        return "pre"
+    return None
+
+
+def issue_to_defect_row(issue, service, pre_label, post_label):
+    if not isinstance(issue, dict):
+        return None
+    labels = [l.get("name") for l in issue.get("labels", []) if isinstance(l, dict)]
+    stage = label_to_stage(labels, pre_label, post_label)
+    created = issue.get("created_at")
+    if not stage or not created or issue.get("number") is None:
+        return None
+    return {
+        "defect_id": "#%s" % issue.get("number"),
+        "service": service,
+        "found_stage": stage,
+        "first_seen": created,
+    }
+
+
+def collect_issues(cfg):
+    """按标签从 Issue 里抽缺陷。返回 (rows, service)。"""
+    repo = require(cfg, "github.repo", "填 owner/repo 全名")
+    token = cfg.get("github.token", "")
+    base = cfg.get("github.api_base", "https://api.github.com")
+    pre_label = cfg.get("issues.pre_label", "found-in:pre")
+    post_label = cfg.get("issues.post_label", "found-in:post")
+    include_prs = str(cfg.get("issues.include_prs", "false")).lower() == "true"
+    limit = int(cfg.get("issues.limit", "300"))
+    service = cfg.get("issues.service") or repo.split("/")[-1]
+
+    rows, seen, page = [], set(), 1
+    while len(rows) < limit and page <= 10:
+        q = urllib.parse.urlencode({"state": "all", "per_page": 100, "page": page})
+        batch = http_json("%s/repos/%s/issues?%s" % (base, repo, q), token)
+        if not batch:
+            break
+        for it in batch:
+            if "pull_request" in it and not include_prs:
+                continue          # PR 不是缺陷，默认排除
+            row = issue_to_defect_row(it, service, pre_label, post_label)
+            if row and row["defect_id"] not in seen:
+                seen.add(row["defect_id"])
+                rows.append(row)
+        if len(batch) < 100:
+            break
+        page += 1
+    return rows[:limit], service
+
+
+def deployment_to_failure_row(event):
+    """部署状态转成 failures.csv 的一行。
+    state 未知的返回 None——不能用"没有状态"冒充"部署成功"，
+    否则失败率会被系统性地压低。"""
+    state = str(event.get("state") or "unknown").lower()
+    if state == "unknown":
+        return None
+    return {
+        "promotion_id": "gh-%s" % (event.get("deployment_id") or event.get("revision")),
+        "service": event.get("service") or "unknown",
+        "failed": "1" if state in ("failure", "error") else "0",
+    }
+
+
+def write_rows_csv(path, rows, fields):
+    with open(path, "w", newline="", encoding="utf-8-sig") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        for r in rows:
+            w.writerow({k: r.get(k, "") for k in fields})
+    return len(rows)
 
 
 # ---------------------------------------------------------------- 采集前校验
@@ -162,9 +260,27 @@ def collect_github(cfg):
 
     commit_cache = {}
     events = []
+    use_status = str(cfg.get("github.use_deployment_status", "true")).lower() != "false"
     for d in deployments:
         sha = d.get("sha")
         deployed_at = parse_time(d.get("created_at"))
+        state = "unknown"
+        # created_at 是"平台开始构建"的时刻，不是上线完成的时刻。
+        # 真正的生效时间要读 deployment status 里 state=success 的那条，
+        # 代价是每个部署多一次请求（可用 github.use_deployment_status=false 关掉）。
+        if use_status and d.get("id"):
+            try:
+                statuses = http_json(
+                    "%s/repos/%s/deployments/%s/statuses?per_page=100" % (base, repo, d["id"]),
+                    token)
+                if statuses:
+                    state = statuses[0].get("state") or "unknown"   # 最新在前
+                    ok = [x for x in statuses if x.get("state") == "success"]
+                    if ok:
+                        # 取最后一条 success：一个部署可能被重试多次
+                        deployed_at = parse_time(ok[-1].get("created_at")) or deployed_at
+            except RuntimeError:
+                pass          # 拿不到状态就退回 created_at，不让整批失败
         if not sha or not deployed_at:
             continue
         if sha not in commit_cache:
@@ -183,6 +299,8 @@ def collect_github(cfg):
             "revision": sha[:12],
             "deployed_at": deployed_at,
             "commit_at": commit_at,
+            "state": state,
+            "deployment_id": d.get("id"),
         })
 
     ci_runs = []
@@ -526,20 +644,146 @@ def selftest():
     print("[自检] 变更失败率 = %.2f%%（期望 15.00%%）-> %s" % (
         cfr["rate"] * 100, "PASS" if ok3 else "FAIL"))
 
-    return 0 if (ok and ok2 and ok3) else 1
+    # ---- 导出映射：标签 → 阶段、状态 → 失败 ----
+    ok4 = (label_to_stage(["found-in:pre"]) == "pre"
+           and label_to_stage(["found-in:post"]) == "post"
+           and label_to_stage(["found-in:pre", "found-in:post"]) == "post"
+           and label_to_stage(["bug"]) is None)
+    print("[自检] 标签映射：pre / post / 两者都有按 post / 无关标签忽略 -> %s"
+          % ("PASS" if ok4 else "FAIL"))
+
+    fake_issue = {"number": 42, "created_at": "2026-10-01T10:00:00Z",
+                  "labels": [{"name": "found-in:post"}]}
+    row = issue_to_defect_row(fake_issue, "svc", "found-in:pre", "found-in:post")
+    ok5 = (row["defect_id"] == "#42" and row["found_stage"] == "post"
+           and row["service"] == "svc" and row["first_seen"].startswith("2026-10-01"))
+    print("[自检] Issue → defects 行（id 带 #、阶段、服务、时间）-> %s"
+          % ("PASS" if ok5 else "FAIL"))
+
+    ok6 = (deployment_to_failure_row({"service": "svc", "state": "failure",
+                                      "deployment_id": 7})["failed"] == "1"
+           and deployment_to_failure_row({"service": "svc", "state": "success",
+                                          "deployment_id": 8})["failed"] == "0"
+           and deployment_to_failure_row({"service": "svc", "state": "unknown"}) is None)
+    print("[自检] 部署状态映射：failure=1 / success=0 / unknown 不计入 -> %s"
+          % ("PASS" if ok6 else "FAIL"))
+
+    ok7 = selftest_export()
+    return 0 if (ok and ok2 and ok3 and ok4 and ok5 and ok6 and ok7) else 1
 
 
 # ---------------------------------------------------------------- 入口
 
+def selftest_export():
+    """用桩数据把 export 整条管线跑一遍：不联网，验证文件落盘与过滤规则。"""
+    global collect_github, collect_issues
+    real_g, real_i = collect_github, collect_issues
+    t0 = datetime(2026, 10, 1, 9, 0, tzinfo=timezone.utc)
+    events = []
+    for i, state in enumerate(["success", "success", "failure", "unknown"]):
+        commit = t0 + timedelta(days=i)
+        events.append({"service": "order-svc", "revision": "%012d" % i,
+                       "deployed_at": commit + timedelta(hours=2),
+                       "commit_at": commit, "state": state, "deployment_id": 100 + i})
+    raw_issues = [
+        {"number": 1, "created_at": "2026-10-02T09:00:00Z", "labels": [{"name": "found-in:pre"}]},
+        {"number": 2, "created_at": "2026-10-03T09:00:00Z",
+         "labels": [{"name": "found-in:post"}, {"name": "found-in:pre"}]},
+        {"number": 3, "created_at": "2026-10-04T09:00:00Z", "labels": [{"name": "question"}]},
+    ]
+    collect_github = lambda cfg: (events, [{"workflow": "CI", "duration_s": 60}])
+    collect_issues = lambda cfg: (
+        [r for r in (issue_to_defect_row(o, "order-svc", "found-in:pre", "found-in:post")
+                     for o in raw_issues) if r], "order-svc")
+    try:
+        import tempfile
+        out = tempfile.mkdtemp()
+        export_cmd({"window_days": "84", "github.repo": "x/y"}, out)
+        with open(os.path.join(out, "failures.csv"), encoding="utf-8-sig") as f:
+            flines = f.read().strip().split("\n")
+        with open(os.path.join(out, "defects.csv"), encoding="utf-8-sig") as f:
+            dlines = f.read().strip().split("\n")
+        ok = (len(flines) == 4                     # 表头 + 3 行（unknown 被剔除）
+              and flines[0] == "promotion_id,service,failed"
+              and any(l.endswith(",1") for l in flines)
+              and len(dlines) == 3                 # 表头 + 2 行（无关标签被忽略）
+              and dlines[0] == "defect_id,service,found_stage,first_seen"
+              and os.path.isfile(os.path.join(out, "baseline.csv")))
+        print("[自检] export 管线：失败行 %d（期望 3）、缺陷行 %d（期望 2）、基线文件已生成 -> %s"
+              % (len(flines) - 1, len(dlines) - 1, "PASS" if ok else "FAIL"))
+        return ok
+    finally:
+        collect_github, collect_issues = real_g, real_i
+
+
+def export_cmd(cfg, out_dir):
+    """把 Issue 和部署状态导出成 baseline_kit 认识的 failures.csv / defects.csv。
+    跑完 `run` 就能直接读这两个文件，不用手填。"""
+    os.makedirs(out_dir, exist_ok=True)
+
+    events, ci_runs = collect_github(cfg)
+    frows = [r for r in (deployment_to_failure_row(e) for e in events) if r]
+    fpath = os.path.join(out_dir, "failures.csv")
+    write_rows_csv(fpath, frows, ["promotion_id", "service", "failed"])
+
+    irows, service = collect_issues(cfg)
+    dpath = os.path.join(out_dir, "defects.csv")
+    write_rows_csv(dpath, irows, ["defect_id", "service", "found_stage", "first_seen"])
+
+    # ---- 导出自检：数据不可用时早说，别等出表才发现 ----
+    total = len(events)
+    uniq = len({e["revision"] for e in events})
+    unknown = sum(1 for e in events if str(e.get("state") or "unknown").lower() == "unknown")
+    failed = sum(1 for r in frows if r["failed"] == "1")
+    pre = sum(1 for r in irows if r["found_stage"] == "pre")
+    post = sum(1 for r in irows if r["found_stage"] == "post")
+
+    print("\n== 导出自检 ==")
+    print("部署 %d 条，去重后 %d 个提交（重复率 %.0f%%）"
+          % (total, uniq, (1 - uniq / total) * 100 if total else 0))
+    print("状态未知 %d 条，不计入失败率" % unknown)
+    if failed + (total - unknown):
+        print("失败 %d 条，失败率 %.1f%%（分母是不含未知状态的部署数）"
+              % (failed, failed * 100.0 / (failed + total - unknown - failed) if (total - unknown) else 0))
+    print("缺陷 %d 条（上线前 %d / 上线后 %d），服务名 %s" % (len(irows), pre, post, service))
+
+    warn = []
+    if total and (1 - uniq / total) > 0.2:
+        warn.append("同一提交对应多条部署记录，重复率过高——发布频率会被高估")
+    if total and unknown / total > 0.3:
+        warn.append("超过三成部署拿不到状态——失败率分母偏小，结果只能当下限")
+    if total - unknown and failed / (total - unknown) > 0.5:
+        warn.append("失败率超过 50%——先确认这个环境是不是真的生产，或部署确实在大量失败")
+    if not irows:
+        warn.append("没有抽到带标签的缺陷——确认 Issue 上打了 found-in:pre / found-in:post")
+    for w in warn:
+        print("[警告] " + w)
+
+    rows = build_rows(events, ci_runs, frows, irows, int(cfg.get("window_days", "84")))
+    bpath = os.path.join(out_dir, "baseline.csv")
+    write_csv(bpath, rows)
+
+    print("\n已写入：%s、%s、%s" % (fpath, dpath, bpath))
+    print()
+    print_report(rows, bpath)
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="两周基线冲刺采集工具")
-    ap.add_argument("mode", choices=["selftest", "run"])
+    ap.add_argument("mode", choices=["selftest", "run", "export"])
     ap.add_argument("-c", "--config", default="config.yaml")
     ap.add_argument("-o", "--output", default="baseline.csv")
     args = ap.parse_args()
 
     if args.mode == "selftest":
         sys.exit(selftest())
+
+    if args.mode == "export":
+        if not os.path.isfile(args.config):
+            raise SystemExit("找不到 %s，先复制 config.example.yaml" % args.config)
+        cfg = load_config(args.config)
+        sys.exit(export_cmd(cfg, args.output if args.output != "baseline.csv" else "exported"))
 
     if not os.path.isfile(args.config):
         raise SystemExit("找不到 %s，先复制 config.example.yaml" % args.config)

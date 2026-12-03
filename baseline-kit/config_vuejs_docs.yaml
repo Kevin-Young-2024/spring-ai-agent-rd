@@ -1,0 +1,18 @@
+source: github
+window_days: 84
+
+github:
+  repo: vuejs/docs
+  token: ""                 # 公开仓库，匿名读
+  environment: "Production" # 该仓库环境名就是 Production，一条记录对一个提交
+  limit: 22                 # 约 1+22+22+1=46 次调用；匿名配额 60/小时
+
+# vuejs/docs 没有我们需要的失败与缺陷清单，留空，让两项标 C 而不是拿演示数据充数
+files:
+  failures: no-such-dir/failures.csv
+  defects: no-such-dir/defects.csv
+
+# vuejs/docs 的 Issue 没有 found-in:* 标签，这一轮导出 defects.csv 预期为空
+issues:
+  pre_label: "found-in:pre"
+  post_label: "found-in:post"

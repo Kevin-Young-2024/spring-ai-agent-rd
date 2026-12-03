@@ -33,3 +33,12 @@ github:
 files:
   failures: failures.csv     # promotion_id,service,failed
   defects: defects.csv       # defect_id,service,found_stage,first_seen
+
+# 可选：从 Issue 标签自动导出 defects.csv（./day.sh export）
+# 打标签的约定要与团队一致，否则抽不到数据
+issues:
+  pre_label: "found-in:pre"        # 上线前发现
+  post_label: "found-in:post"      # 上线后发现
+  service: ""                      # 留空则用仓库名
+  include_prs: false               # PR 默认不算缺陷
+  limit: 300

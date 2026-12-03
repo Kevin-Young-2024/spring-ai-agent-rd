@@ -84,3 +84,50 @@ token 需要 `repo` 与 `actions:read`。`limit` 每拉一次部署会多打一�
 `baseline.csv`，UTF-8 BOM，Excel 可直接打开。列：metric / service / value / count / p50 / p90 / max / window / grade / note。
 
 这张表填回《开工计划与两周基线冲刺》第 2 页，Day 9–10 的交叉验证就用它做底稿。
+
+## 自动导出失败与缺陷（不用手填）
+
+两个数原来要人工提供 CSV，现在可以从仓库自动导出：
+
+```bash
+./day.sh export config.yaml exported     # 一次取数，写三个文件
+```
+
+产出：
+
+| 文件 | 来源 | 说明 |
+|---|---|---|
+| `exported/failures.csv` | 部署状态 | `promotion_id,service,failed`，`failed=1` 表示这次部署状态是 failure 或 error |
+| `exported/defects.csv` | Issue 标签 | `defect_id,service,found_stage,first_seen` |
+| `exported/baseline.csv` | 以上两者 | 直接可用的基线表 |
+
+### Issue 打标签的约定
+
+| 标签 | 含义 | 写入 |
+|---|---|---|
+| `found-in:pre` | 上线前发现（测试、评审、预发） | `found_stage=pre` |
+| `found-in:post` | 上线后发现（用户反馈、监控告警） | `found_stage=post` |
+
+规则：
+
+- 两个标签都有时按 `post` 算——"上线后才发现"是更严重的事实，不该被 `pre` 冲淡
+- 没有这两个标签的 Issue 一律跳过，宁可少算也不猜
+- PR 默认不算缺陷（`issues.include_prs: true` 可改）
+
+### 部署状态怎么算失败
+
+取 deployment 最后一条 status：`failure` / `error` 记为失败，`success` 记为成功。
+
+**状态未知的不计入**——不能用"没有状态"冒充"成功"，否则失败率会被系统性压低。
+
+### 导出自检
+
+`export` 结束会打印四类警告，任何一条命中都建议先解决再拿去汇报：
+
+| 警告 | 含义 |
+|---|---|
+| 重复率过高 | 同一提交对应多条部署记录，发布频率会被高估 |
+| 状态未知过多 | 失败率分母偏小，结果只能当下限 |
+| 失败率超过 50% | 先确认这个环境是不是真的生产 |
+| 没抽到缺陷 | 标签约定没落地，或这些标签根本没人打 |
+

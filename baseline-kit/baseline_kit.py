@@ -72,8 +72,11 @@ def pct(values, q):
 
 
 def fmt_hours(seconds):
+    """不足一小时用分钟，否则用小时。分钟级的数显示成 0.0 h 会让人以为是零。"""
     if seconds is None:
         return "N/A"
+    if seconds < 3570:      # 59.5 分钟以内用分钟，再往上换小时，避免出现 60.0 min
+        return "%.1f min" % (seconds / 60.0)
     return "%.1f h" % (seconds / 3600.0)
 
 
@@ -379,6 +382,16 @@ def write_csv(path, rows):
             w.writerow({k: r.get(k, "") for k in fields})
 
 
+def grade_by_sample(count):
+    """与 probe.py 同一套规则：0 条 C，少于 20 条 B，否则 A。
+    两边规则必须一致，否则体检说 B、取数说 A，看的人不知道该信哪个。"""
+    if count == 0:
+        return "C"
+    if count < 20:
+        return "B"
+    return "A"
+
+
 def build_rows(events, ci_runs, failures, defects, window_days):
     rows = []
 
@@ -389,7 +402,8 @@ def build_rows(events, ci_runs, failures, defects, window_days):
             "value": fmt_hours(s["p50"]), "count": s["count"],
             "p50": fmt_hours(s["p50"]), "p90": fmt_hours(s["p90"]),
             "max": fmt_hours(s["max"]), "window": "%d 天" % window_days,
-            "grade": "A", "note": "合入主干到生产生效",
+            "grade": grade_by_sample(s["count"]),
+            "note": "合入主干到生产生效" if s["count"] >= 20 else "样本 %d 条，不足 20，仅作参考" % s["count"],
         })
 
     df = compute_deploy_frequency(events, window_days)
@@ -397,7 +411,9 @@ def build_rows(events, ci_runs, failures, defects, window_days):
         rows.append({
             "metric": "deploy_frequency", "service": svc,
             "value": "%s 次/周" % v, "count": "", "p50": "", "p90": "", "max": "",
-            "window": "%d 天" % window_days, "grade": "A", "note": "成功进入生产的部署",
+            "window": "%d 天" % window_days,
+            "grade": grade_by_sample(int(round(v * window_days / 7.0))),
+            "note": "成功进入生产的部署",
         })
 
     ci = compute_ci_duration(ci_runs)
@@ -407,7 +423,8 @@ def build_rows(events, ci_runs, failures, defects, window_days):
             "value": fmt_hours(s["p50"]), "count": s["count"],
             "p50": fmt_hours(s["p50"]), "p90": fmt_hours(s["p90"]),
             "max": fmt_hours(s["max"]), "window": "近 100 次运行",
-            "grade": "A", "note": "p50/p90/最慢，不取均值",
+            "grade": grade_by_sample(s["count"]),
+            "note": "p50/p90/最慢，不取均值" if s["count"] >= 20 else "样本 %d 条，不足 20，仅作参考" % s["count"],
         })
 
     cfr = compute_cfr(failures)
@@ -563,12 +580,20 @@ def main():
     def _resolve(p):
         return p if os.path.isabs(p) else os.path.join(base_dir, p)
 
-    failures = load_csv(_resolve(cfg.get("files.failures", "failures.csv")))
-    defects = load_csv(_resolve(cfg.get("files.defects", "defects.csv")))
+    failures_path = _resolve(cfg.get("files.failures", "failures.csv"))
+    defects_path = _resolve(cfg.get("files.defects", "defects.csv"))
+    failures = load_csv(failures_path)
+    defects = load_csv(defects_path)
     if not failures:
-        print("未找到 failures.csv，变更失败率将标为 C 档")
+        if os.path.isfile(failures_path):
+            print("failures.csv 存在但没有数据行，变更失败率将标为 C 档")
+        else:
+            print("未找到 failures.csv，变更失败率将标为 C 档")
     if not defects:
-        print("未找到 defects.csv，缺陷逃逸率将标为 C 档")
+        if os.path.isfile(defects_path):
+            print("defects.csv 存在但没有数据行（0 个缺陷），缺陷逃逸率将标为 C 档")
+        else:
+            print("未找到 defects.csv，缺陷逃逸率将标为 C 档")
 
     rows = build_rows(events, ci_runs, failures, defects, window_days)
     write_csv(args.output, rows)

@@ -15,3 +15,9 @@ desktop.ini
 # Pages 构建产物（由工作流在构建时生成）
 docs/report.html
 docs/plan.html
+
+# 独立服务，单独建仓库
+/metrics-service/
+
+# 导出产物
+/exported/

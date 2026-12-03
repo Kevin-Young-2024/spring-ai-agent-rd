@@ -1,0 +1,35 @@
+# 基线采集配置模板
+# 复制为 config.yaml 后填写。只需要填一个数据源，其余整段删掉即可。
+
+source: github          # github | gitlab | argo
+window_days: 84         # 采样窗口天数，建议 84（12 周，覆盖 2 个以上发布周期）
+
+# ---------------- GitHub ----------------
+github:
+  repo: your-org/your-service       # 一期候选服务之一
+  token: ghp_xxx                    # 只读权限：repo + actions:read
+  environment: production           # 只统计生产环境，预发不算
+  limit: 100                        # 拉最近多少次部署
+  # api_base: https://github.example.com/api/v3   # GitHub Enterprise 才需要
+
+# ---------------- GitLab ----------------
+# gitlab:
+#   project_id: "12345"             # 注意加引号，避免被当数字
+#   token: glpat-xxx                # read_api
+#   environment: production
+#   # api_base: https://gitlab.example.com/api/v4
+
+# ---------------- Argo CD ----------------
+# Argo CD 只给部署时间和 revision，commit 时间靠本地 git 仓库回查。
+# argo:
+#   server: https://argocd.example.com
+#   token: xxx                      # 只读账号
+#   app: order-service-prod
+#   service: order-svc              # 写进报表的服务名，不填则用 app
+#   repo_path: D:/code/order-service   # 本地已 clone 的仓库路径，缺它算不出 lead time
+
+# ---------------- 人工提供的数据 ----------------
+# 这两个数任何单一系统都给不全，必须人工导 CSV。
+files:
+  failures: failures.csv     # promotion_id,service,failed
+  defects: defects.csv       # defect_id,service,found_stage,first_seen

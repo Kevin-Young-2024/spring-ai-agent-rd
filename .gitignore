@@ -1,0 +1,13 @@
+# 工作区与凭据不进版本库
+.workbuddy/
+*.pdf
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini

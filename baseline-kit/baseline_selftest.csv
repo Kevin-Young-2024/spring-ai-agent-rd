@@ -1,0 +1,6 @@
+﻿metric,service,value,count,p50,p90,max,window,grade,note
+lead_time,order-svc,7.5 h,12,7.5 h,11.9 h,13.0 h,84 天,A,合入主干到生产生效
+deploy_frequency,order-svc,1.0 次/周,,,,,84 天,A,成功进入生产的部署
+ci_duration,build,0.2 h,10,0.2 h,0.2 h,0.2 h,近 100 次运行,A,p50/p90/最慢，不取均值
+change_fail_rate,all,15.0%,20,,,,84 天,B,分子 3 / 分母 20，分母不含预发
+defect_escape,all,33.3%,3,,,,84 天,B,上线后 1 / 去重总数 3

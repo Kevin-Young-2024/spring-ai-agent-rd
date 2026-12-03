@@ -1,0 +1,12 @@
+# 统一行尾，避免 Windows 与 Linux 混用时 diff 抖
+* text=auto
+
+# 脚本必须 LF，否则在 Linux / CI 里无法执行
+*.sh text eol=lf
+*.py text eol=lf
+
+# Windows 脚本保留 CRLF
+*.bat text eol=crlf
+
+# 二进制
+*.pdf binary

@@ -1,0 +1,11 @@
+source: github
+window_days: 84
+github:
+  repo: mock-org/order-service
+  token: test-token
+  environment: production
+  limit: 100
+  api_base: http://127.0.0.1:8766
+files:
+  failures: samples/failures.csv
+  defects: samples/defects.csv

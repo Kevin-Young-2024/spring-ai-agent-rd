@@ -1,0 +1,17 @@
+# 凭证与原始数据不进版本库
+/config.yaml
+/config_*.yaml
+!config.example.yaml
+!config_mock_a.yaml
+!config_mock_b.yaml
+
+# 采集产出（自检样例保留，作格式参考）
+/baseline*.csv
+!/baseline_selftest.csv
+/probe_report.md
+/compare_report.md
+
+# 人工数据里可能含客户信息，样例除外
+/failures.csv
+/defects.csv
+!samples/*.csv

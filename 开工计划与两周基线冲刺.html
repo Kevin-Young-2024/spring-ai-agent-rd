@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开工计划与两周基线冲刺清单</title>
+<style>
+  :root{
+    --ink:#1f2329; --muted:#5f6672; --line:#dfe3e8; --blue:#185fa5;
+    --blue-bg:#eef5fc; --amber:#854f0b; --amber-bg:#fdf4e3; --grey-bg:#f5f7f9;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:28px 20px 60px; background:#f2f4f7; color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:13px; line-height:1.65;
+  }
+  .page{
+    width:210mm; min-height:297mm; margin:0 auto 24px; padding:14mm 15mm;
+    background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.08); position:relative;
+  }
+  h1{font-size:20px; margin:0 0 4px; font-weight:600; letter-spacing:.2px;}
+  .sub{font-size:11px; color:var(--muted); margin:0 0 14px;}
+  h2{font-size:13px; margin:16px 0 7px; padding-bottom:4px; border-bottom:1px solid var(--line); font-weight:600;}
+  h2 .n{display:inline-block; width:16px; color:var(--blue); font-weight:700;}
+  p{margin:5px 0;}
+  ul{margin:5px 0; padding-left:17px;}
+  li{margin:2px 0;}
+  table{width:100%; border-collapse:collapse; margin:6px 0 4px; font-size:11px;}
+  th,td{border:1px solid var(--line); padding:5px 7px; text-align:left; vertical-align:top;}
+  th{background:var(--grey-bg); font-weight:600;}
+  .goal{background:var(--blue-bg); border-left:3px solid var(--blue); padding:9px 12px; margin:8px 0 0; font-size:12.5px;}
+  .stop{border-left:3px solid #a32d2d; background:#fdf0ef; padding:8px 12px; margin:6px 0;}
+  .stop ol{margin:3px 0; padding-left:18px;}
+  .note{font-size:10.5px; color:var(--muted); margin-top:3px;}
+  .tag{display:inline-block; font-size:9.5px; padding:0 5px; border-radius:3px; background:#eef1f5; color:var(--muted); margin-left:4px;}
+  .tbd{color:var(--amber); font-weight:600;}
+  /* 冲刺清单 */
+  .day{border:1px solid var(--line); border-radius:6px; padding:8px 11px; margin:7px 0;}
+  .day h3{margin:0 0 5px; font-size:12px; font-weight:600;}
+  .day h3 span{color:var(--muted); font-weight:400; font-size:10.5px; margin-left:6px;}
+  .chk{list-style:none; margin:0; padding:0;}
+  .chk li{display:flex; gap:7px; align-items:flex-start; margin:3px 0; font-size:11.5px;}
+  .box{flex:0 0 auto; width:10px; height:10px; border:1px solid #b9c0c8; border-radius:2px; margin-top:4px;}
+  .who{margin-left:auto; font-size:10px; color:var(--muted); white-space:nowrap; padding-left:8px;}
+  .exit{border:1px solid #0f6e56; background:#eef8f3; border-radius:6px; padding:9px 12px; margin:9px 0; font-size:11.5px;}
+  .exit b{color:#0f6e56;}
+  .foot{position:absolute; bottom:8mm; left:15mm; right:15mm; font-size:9.5px; color:var(--muted); border-top:1px solid var(--line); padding-top:5px; display:flex; justify-content:space-between;}
+  @media print{
+    body{background:#fff; padding:0; font-size:11.5px;}
+    .page{width:auto; min-height:auto; margin:0; padding:10mm 12mm; box-shadow:none; page-break-after:always;}
+    .page:last-child{page-break-after:auto;}
+    .foot{position:static; margin-top:10px;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= 第 1 页：一页纸开工计划 ================= -->
+<section class="page">
+  <h1>Spring AI Agent 全流程研发系统 · 开工计划</h1>
+  <p class="sub">v0.1 · 2026-12-03 · 依据《Spring AI Agent 全流程研发系统调研报告》第 6、16、17、65、81、98、114、118 章 · 未填项标 <span class="tbd">TBD</span> 并注明填写人</p>
+
+  <div class="goal">
+    <b>一句话目标</b>：12 个月内把需求、原型、代码、测试、部署、运维六段接成一条有证据、可回退的链路。先用一个真实服务证明它<strong>能跑通一次</strong>，再证明它<strong>值得一直跑</strong>。
+  </div>
+
+  <h2><span class="n">1</span>一期范围（最小可行集，不是全域）</h2>
+  <table>
+    <tr><th style="width:88px">维度</th><th>本期取法</th><th style="width:150px">待确认</th></tr>
+    <tr><td>服务数</td><td>1–2 个。选取标准：变更频率前 30%、爆炸半径可控、有明确 owner</td><td class="tbd">名单 TBD（架构负责人）</td></tr>
+    <tr><td>团队</td><td>1 名平台 owner（全职）+ 2 名业务侧研发 + 0.5 名 SRE</td><td class="tbd">实际人员 TBD（技术负责人）</td></tr>
+    <tr><td>阶段范围</td><td>代码、测试两段走 C0–C1；需求段只接结构化 PRD；原型、部署、运维只接证据包，不接自动化动作</td><td class="tbd">是否含需求段 TBD（产品负责人）</td></tr>
+    <tr><td>明确不做</td><td>多 Agent 并行、A2A 跨服务协同、L2 以上自愈动作、跨仓库契约涟漪</td><td>本季不做，下季重评</td></tr>
+    <tr><td>预算上限</td><td>token、基础设施、人力三条线各设 cap，超限只冻结扩张不阻断发布</td><td class="tbd">三条 cap TBD（财务 + 平台）</td></tr>
+  </table>
+
+  <h2><span class="n">2</span>五阶段与验收判据</h2>
+  <table>
+    <tr><th style="width:52px">阶段</th><th style="width:62px">时间</th><th>交付物</th><th style="width:230px">验收判据（草案，待基线校准）</th></tr>
+    <tr>
+      <td>1</td><td>0–1 月</td>
+      <td>Spring AI 2.1 + Boot 4.2 基线；MCP 网关；结构化 PRD 单 Agent；OTel + Prometheus 接入</td>
+      <td>能回答“哪些变更有 AI 参与、谁合的”，且数据连续 2 个迭代（C0 退出条件）</td>
+    </tr>
+    <tr>
+      <td>2</td><td>2–3 月</td>
+      <td>SAA Graph 串主链路；PostgreSQL / Redis 检查点；HITL 审批；threadId 全链路</td>
+      <td>决策日志完整率 100%；零评审合并率可测且环比下降（C1 退出条件）</td>
+    </tr>
+    <tr>
+      <td>3</td><td>4–6 月</td>
+      <td>分级审查；Evaluator 硬门禁；沙箱；GitOps 发布 + 灰度 + 自动回滚</td>
+      <td>分档命中率与回放一致率达标；名称查证率 100%（C2 门槛）</td>
+    </tr>
+    <tr>
+      <td>4</td><td>7–9 月</td>
+      <td>SRE Agent：先只读诊断，再开放白名单动作；复盘回写知识库</td>
+      <td>只读诊断阶段零误动作；复盘行动项具名率 100%；护栏维护成本比 ≤ 1</td>
+    </tr>
+    <tr>
+      <td>5</td><td>10–12 月</td>
+      <td>跨服务 A2A 契约；成本账本；阈值血缘；四本债总账</td>
+      <td>单位成本可算（每发布 / 每拦截 / 每事件）；无血缘阈值为零；跨版本证据失效率可查</td>
+    </tr>
+  </table>
+  <p class="note">阶段 1 的实际工作量取决于现状：已有 K8s + Argo CD + OTel 时约减半；从零搭时阶段 1 装不下三项，须拆成 1a 地基 / 1b 接入。</p>
+
+  <h2><span class="n">3</span>止损条款（触发即执行，不讨论）</h2>
+  <div class="stop">
+    <ol>
+      <li>连续两个季度单位成本上升，且逃逸缺陷率不降 → 冻结该段新增机制，只维护存量。</li>
+      <li>阶段 1 结束仍拿不到 C0 基线（说不清哪些变更有 AI 参与）→ 缩范围，不加人。</li>
+      <li>平台自身可用性连续两周低于目标，或误判率超上限 → 降级到旁路，人工接管，两周内二选一：修复或停用。</li>
+    </ol>
+  </div>
+
+  <h2><span class="n">4</span>六项待填（本计划成立的前提）</h2>
+  <table>
+    <tr><th style="width:120px">输入</th><th>用途</th><th style="width:96px">填写人</th></tr>
+    <tr><td>现状基线五数</td><td>把阶段月份换成周；给所有验收判据提供对照物</td><td class="tbd">平台 owner</td></tr>
+    <tr><td>一期服务名单</td><td>决定阶段 2–3 的并联度</td><td class="tbd">架构负责人</td></tr>
+    <tr><td>人员与投入比例</td><td>决定阶段能否并行；护栏维护需要固定人力</td><td class="tbd">技术负责人</td></tr>
+    <tr><td>模型与基础设施采购状态</td><td>模型合同、K8s、Argo、观测栈是否已就位</td><td class="tbd">平台 owner</td></tr>
+    <tr><td>预算三条 cap</td><td>超限时的冻结边界</td><td class="tbd">财务 + 平台</td></tr>
+    <tr><td>合规与数据边界</td><td>哪些数据不得进模型、不得进知识库</td><td class="tbd">安全 / 法务</td></tr>
+  </table>
+
+  <div class="foot">
+    <span>Spring AI Agent 全流程研发系统 · 开工计划 v0.1</span>
+    <span>第 1 / 2 页</span>
+  </div>
+</section>
+
+<!-- ================= 第 2 页：两周基线冲刺清单 ================= -->
+<section class="page">
+  <h1>两周基线冲刺清单</h1>
+  <p class="sub">目标：第 10 个工作日结束时，五个数都有值或明确标为 C 档，且口径经三人复述一致。总则：<b>先定口径，再找数据源，最后才写查询。</b></p>
+
+  <div class="day">
+    <h3>Day 1–2　定口径<span>不碰数据，只写定义</span></h3>
+    <ul class="chk">
+      <li><span class="box"></span>把五个数的分子、分母、时间窗口各写一句，凑成一页纸<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>给每个数写明“什么不算”：预发不算发布、上线前拦截不算失败、回归重复不算新缺陷<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>定义“上线”这个事件：以 Argo CD 同步完成为准，还是以流量切完为准<span class="who">平台 owner + SRE</span></li>
+      <li><span class="box"></span>找三个人（研发、测试、SRE 各一）各自读一遍并复述，理解不一致就改<span class="who">三人</span></li>
+      <li><span class="box"></span>定采样窗口：最近 3 个月，至少覆盖 2 个发布周期；大促与节假日单独标注<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>口径定稿存档，后续所有取数以此为准，中途不改<span class="who">平台 owner</span></li>
+    </ul>
+  </div>
+
+  <div class="day">
+    <h3>Day 3–5　盘数据源<span>逐个判 A / B / C 档</span></h3>
+    <ul class="chk">
+      <li><span class="box"></span>列出候选源清单：Git、CI、Argo CD、缺陷库、监控、发布单<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>逐个确认是否有结构化记录、字段是否齐全、能否按服务聚合<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>标档：A 可直接查 / B 有记录但口径不一致需清洗 / C 无记录<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>对每个 C 档当场决策：两周内埋点，还是用替代指标并注明是下限<span class="who">平台 owner + SRE</span></li>
+      <li><span class="box"></span>确认取数权限：只读账号、脱敏规则、导出是否允许出内网<span class="who">安全</span></li>
+    </ul>
+  </div>
+
+  <div class="day">
+    <h3>Day 6–8　取数<span>先跑一个服务，跑通再铺开</span></h3>
+    <ul class="chk">
+      <li><span class="box"></span>选 1 个服务做样板，五个数全部算一遍，验证口径可执行<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>Lead time：commit 合入时间 → Argo CD 同步完成时间，取中位数与 p90<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>发布频率：按服务统计成功进入生产次数，一次发布多服务算一次<span class="who">SRE</span></li>
+      <li><span class="box"></span>变更失败率：造成生产降级且需补救的部署 ÷ 总部署，分母不含预发<span class="who">SRE</span></li>
+      <li><span class="box"></span>缺陷逃逸率：上线后发现 ÷（上线前 + 上线后发现），同一缺陷多次回归只算一次<span class="who">测试</span></li>
+      <li><span class="box"></span>CI 时长：p50 / p95 / 最慢分片，不取均值<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>样本扩展到一期候选服务，缺数据的标 C 档不硬凑<span class="who">平台 owner</span></li>
+    </ul>
+  </div>
+
+  <div class="day">
+    <h3>Day 9–10　交叉验证与定稿<span>同一个数用两个源算</span></h3>
+    <ul class="chk">
+      <li><span class="box"></span>每个数用第二个源复算（如 CI 记录 vs Argo CD 记录），差异 > 20% 回 Day 1 改口径<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>把结果填进基线表：数值、p90、窗口、档位、口径一句话、已知缺口<span class="who">平台 owner</span></li>
+      <li><span class="box"></span>用基线数回改开工计划：把阶段月份换成周，把验收判据里的“达标”换成具体数<span class="who">技术负责人</span></li>
+      <li><span class="box"></span>开一次 30 分钟评审，只过两件事：数可信吗、计划要改哪几处<span class="who">全员</span></li>
+    </ul>
+  </div>
+
+  <div class="exit">
+    <b>出口判据（四条同时满足才算完成）</b>
+    <ol style="margin:4px 0 0; padding-left:18px;">
+      <li>五个数都有值，或明确标注 C 档并写明替代口径</li>
+      <li>每个数的两源差异 ≤ 20%，或差异原因已具名解释</li>
+      <li>口径一页纸经三人复述一致，无第二种理解</li>
+      <li>开工计划的五个月份已按基线改写，不再有纯估算的日期</li>
+    </ol>
+  </div>
+
+  <h2><span class="n">5</span>五个数的口径卡（取数时对照）</h2>
+  <table>
+    <tr><th style="width:76px">数</th><th>分子</th><th>分母</th><th style="width:96px">窗口</th><th style="width:88px">可接受档位</th></tr>
+    <tr><td>Lead time</td><td>合入主干到生产生效的时长</td><td>该窗口内的变更数（按最晚生效服务计）</td><td>3 个月</td><td>A 或 B</td></tr>
+    <tr><td>发布频率</td><td>成功进入生产的部署次数</td><td>单位时间（按服务分开）</td><td>3 个月</td><td>A 或 B</td></tr>
+    <tr><td>变更失败率</td><td>造成降级且需补救的部署数</td><td>总部署数（不含预发）</td><td>3 个月</td><td>A 或 B</td></tr>
+    <tr><td>缺陷逃逸率</td><td>上线后发现的缺陷数</td><td>上线前 + 上线后发现（去重）</td><td>3 个月</td><td>B 起</td></tr>
+    <tr><td>CI 时长</td><td>—</td><td>p50 / p95 / 最慢分片，不取均值</td><td>2 周</td><td>A</td></tr>
+  </table>
+
+  <h2><span class="n">6</span>五个坑（都是在别处踩过的）</h2>
+  <ul>
+    <li><b>用 PR 创建时间算 lead time</b>：会把排队等待算进去，看起来很长，其实不是工程问题。</li>
+    <li><b>用回滚次数当变更失败率</b>：分母错、分子也错，回滚只是补救手段之一。</li>
+    <li><b>缺陷重复计数</b>：同一缺陷修了又回归，会被记成三条，逃逸率虚高。</li>
+    <li><b>CI 取均值</b>：缓存命中的快构建会把均值拉低，看不到真正卡住的分片。</li>
+    <li><b>为了好看硬凑数</b>：C 档就是 C 档，写成 A 档，后面所有校准都建在沙上。</li>
+  </ul>
+
+  <div class="foot">
+    <span>两周基线冲刺清单 · 可打印勾选</span>
+    <span>第 2 / 2 页</span>
+  </div>
+</section>
+
+</body>
+</html>

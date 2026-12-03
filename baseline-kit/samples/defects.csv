@@ -1,0 +1,6 @@
+defect_id,service,found_stage,first_seen
+D-1001,order-svc,pre,2026-09-03
+D-1002,order-svc,post,2026-09-11
+D-1002,order-svc,post,2026-09-18
+D-1003,order-svc,pre,2026-09-15
+D-1004,order-svc,post,2026-10-02

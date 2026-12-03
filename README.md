@@ -4,6 +4,14 @@
 
 当前状态：**设计态**。方案与门禁已成型，阈值未校准，尚无生产实现。
 
+## 在线阅读
+
+- 入口页：https://kevin-young-2024.github.io/spring-ai-agent-rd/
+- 调研报告：https://kevin-young-2024.github.io/spring-ai-agent-rd/report.html
+- 开工计划：https://kevin-young-2024.github.io/spring-ai-agent-rd/plan.html
+
+`docs/` 下的页面由 GitHub Actions 在每次推送后重建，`report.html` 与 `plan.html` 由根目录的两份 HTML 复制而来，不在仓库里存副本。
+
 ## 目录
 
 | 路径 | 内容 |

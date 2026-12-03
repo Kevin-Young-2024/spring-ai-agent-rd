@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spring AI Agent 全流程研发系统</title>
+<style>
+  :root{ --ink:#1f2329; --muted:#5f6672; --line:#e3e7ec; --blue:#185fa5; --bg:#f7f9fb; }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; padding:56px 24px 72px; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:15px; line-height:1.75;
+  }
+  .wrap{max-width:860px; margin:0 auto;}
+  h1{font-size:27px; margin:0 0 10px; font-weight:600; letter-spacing:.2px;}
+  .lead{color:var(--muted); margin:0 0 6px; font-size:14.5px;}
+  .meta{font-size:12.5px; color:var(--muted); margin:0 0 34px;}
+  .card{
+    display:block; text-decoration:none; color:inherit; background:#fff;
+    border:1px solid var(--line); border-left:4px solid var(--blue); border-radius:10px;
+    padding:20px 22px; margin:0 0 14px; transition:box-shadow .15s, transform .15s;
+  }
+  .card:hover{ box-shadow:0 3px 14px rgba(24,95,165,.10); transform:translateY(-1px); }
+  .card h2{margin:0 0 6px; font-size:17px; font-weight:600;}
+  .card p{margin:0; color:var(--muted); font-size:13.5px;}
+  .card .n{float:right; font-size:12px; color:var(--blue); font-weight:600;}
+  .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:14px;}
+  @media(max-width:640px){ .grid{grid-template-columns:1fr;} }
+  .note{
+    background:#fff; border:1px solid var(--line); border-radius:10px;
+    padding:18px 22px; margin-top:26px; font-size:13px; color:var(--muted);
+  }
+  .note b{color:var(--ink);}
+  .note ul{margin:8px 0 0; padding-left:18px;}
+  footer{margin-top:34px; font-size:12px; color:var(--muted); text-align:center;}
+  code{background:#eef1f5; border-radius:4px; padding:1px 5px; font-size:12.5px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Spring AI Agent 全流程研发系统</h1>
+  <p class="lead">用 Spring AI Agent 把需求、原型、代码、测试、部署、运维自愈六个阶段接成一条有证据、可回退的链路。</p>
+  <p class="meta">设计态 · 阈值待校准 · 无生产实现</p>
+
+  <div class="grid">
+    <a class="card" href="report.html">
+      <h2>调研报告<span class="n">124 章</span></h2>
+      <p>六阶段专题逐章展开：门禁、证据分级、冷启动分级、优化点与创新点。附全链路治理九章与一手来源。</p>
+    </a>
+    <a class="card" href="plan.html">
+      <h2>开工计划<span class="n">A4 两页</span></h2>
+      <p>一期范围、五阶段与验收判据、三条止损条款、六项待填；附两周基线冲刺清单，可直接打印。</p>
+    </a>
+  </div>
+
+  <a class="card" href="https://github.com/Kevin-Young-2024/spring-ai-agent-rd/tree/main/baseline-kit" style="border-left-color:#0f6e56">
+    <h2>基线采集工具<span class="n">Day 1–10</span></h2>
+    <p>体检、取数、交叉验证三个脚本，纯标准库。附逐日手册、mock 演练与实测报告。</p>
+  </a>
+
+  <div class="note">
+    <b>怎么读</b>
+    <ul>
+      <li>先看开工计划，判断要不要做；再看报告，判断怎么做。</li>
+      <li>报告第 1 至 11 章是总体设计，第 12 章起按六个阶段分组，第 115 至 123 章补段与段之间的治理。</li>
+      <li>所有阈值标注“待校准”，创新机制标注“本报告提出、无独立复现”。引用的外部数字只来自一手文档。</li>
+    </ul>
+  </div>
+
+  <div class="note">
+    <b>已知缺口</b>
+    <ul>
+      <li>阈值未经真实项目校准，C0 退出条件未跨过</li>
+      <li>无参考实现，报告中的代码为骨架片段</li>
+      <li>组织相关输入（团队、预算、服务名单）待填</li>
+    </ul>
+  </div>
+
+  <footer>
+    源码：<code>github.com/Kevin-Young-2024/spring-ai-agent-rd</code>
+  </footer>
+
+</div>
+</body>
+</html>

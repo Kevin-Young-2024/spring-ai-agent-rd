@@ -11,3 +11,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Pages 构建产物（由工作流在构建时生成）
+docs/report.html
+docs/plan.html

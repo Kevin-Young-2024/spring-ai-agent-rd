@@ -25,16 +25,25 @@ except Exception:
 
 # ---------------------------------------------------------------- 判档规则
 # 纯函数，便于自检。count 是可用样本数，extra 是附加条件说明。
+# proxy_ratio 是"拿不到部署状态"的比例，阈值与 baseline_kit 的 PROXY_LIMIT 保持一致，
+# 否则会出现体检说 A、取数说 C 的矛盾。
 
-def grade(count, *, need_commit=False, has_commit=True, need_columns=False, columns_ok=True):
+PROBE_SAMPLE = 10     # 体检时抽查多少条部署状态（每条多一次请求，别把匿名配额吃光）
+
+
+def grade(count, *, need_commit=False, has_commit=True, need_columns=False,
+          columns_ok=True, proxy_ratio=0.0):
     """
     规则：
-      C 档 = 没有记录或关键字段缺失（无法算）
+      C 档 = 没有记录、拿不到生效时间、或关键字段缺失（无法算）
       B 档 = 有记录但样本少（<20）或需清洗
       A 档 = 记录充足且字段齐
     """
     if count == 0:
         return "C", "无记录"
+    if proxy_ratio > bk.PROXY_LIMIT:
+        return "C", ("%.0f%% 的部署拿不到状态，测到的是入队延迟，只能当下限"
+                     % (proxy_ratio * 100))
     if need_commit and not has_commit:
         return "C", "有部署记录但取不到 commit 时间"
     if need_columns and not columns_ok:
@@ -113,6 +122,39 @@ def probe_github(cfg):
         except RuntimeError:
             res["commit 时间"] = (False, "接口报错")
 
+    # 部署状态：抽查若干条，看拿不拿得到"生效"时间。
+    # 不抽查就只能按样本量给 A，会出现体检说 A、取数却降 C 的矛盾。
+    use_status = str(cfg.get("github.use_deployment_status", "true")).lower() != "false"
+    fail_est, proxy_ratio = 0, 0.0
+    if deps and not use_status:
+        proxy_ratio = 1.0
+        res["部署状态"] = (False, "配置里关掉了状态读取，lead time 只能当下限")
+    elif deps:
+        sample = deps[:int(cfg.get("github.probe_sample", PROBE_SAMPLE))]
+        st_ok = st_fail = st_unknown = 0
+        for d in sample:
+            try:
+                ss = bk.http_json(
+                    "%s/repos/%s/deployments/%s/statuses?per_page=100" % (base, repo, d.get("id")),
+                    token)
+            except RuntimeError:
+                ss = []
+            state = ((ss[0].get("state") if ss else "") or "unknown").lower()
+            if state in ("success",):
+                st_ok += 1
+            elif state in ("failure", "error"):
+                st_fail += 1
+            else:
+                st_unknown += 1
+        proxy_ratio = st_unknown / float(len(sample))
+        # 失败部署不进 lead_time / 发布频率，按抽查比例折算到全量
+        fail_est = int(round(st_fail * len(deps) / float(len(sample))))
+        res["部署状态"] = (proxy_ratio <= bk.PROXY_LIMIT,
+                       "抽查 %d 条：成功 %d / 失败 %d / 无状态 %d（失败按比例折算约 %d 条）"
+                       % (len(sample), st_ok, st_fail, st_unknown, fail_est))
+
+    effective = max(len(deps) - fail_est, 0)
+
     try:
         runs = bk.http_json("%s/repos/%s/actions/runs?per_page=100" % (base, repo), token)
         n = len(runs.get("workflow_runs", []))
@@ -124,8 +166,9 @@ def probe_github(cfg):
     return {
         "_error": None,
         "_checks": res,
-        "lead_time": grade(len(deps), need_commit=True, has_commit=has_commit),
-        "deploy_frequency": grade(len(deps)),
+        "lead_time": grade(effective, need_commit=True, has_commit=has_commit,
+                           proxy_ratio=proxy_ratio),
+        "deploy_frequency": grade(effective),
         "ci_duration": grade(n),
     }
 
@@ -270,6 +313,10 @@ def selftest():
         ((50,), {}, "A"),
         ((50,), {"need_commit": True, "has_commit": False}, "C"),
         ((50,), {"need_columns": True, "columns_ok": False}, "B"),
+        # 拿不到状态的占比超阈值，样本再多也只能是 C
+        ((50,), {"proxy_ratio": 0.4}, "C"),
+        # 少量缺失不影响档位，与 baseline_kit 口径一致
+        ((50,), {"proxy_ratio": 0.1}, "A"),
     ]
     ok = True
     for args, kwargs, expect in cases:

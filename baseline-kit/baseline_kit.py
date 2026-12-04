@@ -264,6 +264,10 @@ def collect_github(cfg):
     for d in deployments:
         sha = d.get("sha")
         deployed_at = parse_time(d.get("created_at"))
+        # 生效时间的来源：status=取到了部署状态（真·生效），
+        # created_at=没取到，退回平台开始构建的时刻。后者会让 lead time 偏短，
+        # 出表时必须降档并注明是下限，不能当真实交付时间。
+        deployed_at_source = "created_at"
         state = "unknown"
         # created_at 是"平台开始构建"的时刻，不是上线完成的时刻。
         # 真正的生效时间要读 deployment status 里 state=success 的那条，
@@ -278,9 +282,12 @@ def collect_github(cfg):
                     ok = [x for x in statuses if x.get("state") == "success"]
                     if ok:
                         # 取最后一条 success：一个部署可能被重试多次
-                        deployed_at = parse_time(ok[-1].get("created_at")) or deployed_at
+                        done_at = parse_time(ok[-1].get("created_at"))
+                        if done_at:
+                            deployed_at = done_at
+                            deployed_at_source = "status"
             except RuntimeError:
-                pass          # 拿不到状态就退回 created_at，不让整批失败
+                pass          # 拿不到状态就退回 created_at，不让整批失败（会在出表时降档）
         if not sha or not deployed_at:
             continue
         if sha not in commit_cache:
@@ -299,6 +306,7 @@ def collect_github(cfg):
             "revision": sha[:12],
             "deployed_at": deployed_at,
             "commit_at": commit_at,
+            "deployed_at_source": deployed_at_source,
             "state": state,
             "deployment_id": d.get("id"),
         })
@@ -416,27 +424,59 @@ def git_commit_time(repo_path, rev):
 # ---------------------------------------------------------------- 计算
 
 def compute_lead_time(events):
-    """合并到生效时长（秒），按服务分组。"""
+    """合并到生效时长（秒），按服务分组。
+    部署失败（state=failure/error）的没有"生效"这一刻，按口径不进分母，单独计数留痕。
+    另统计每个服务有多少条拿不到真正的生效时间（退回开始构建时刻），
+    出表时据此降档——否则排队延迟会被当成交付时间，还标 A 档。"""
     by_service = {}
+    proxy_by_service = {}
+    excluded_by_service = {}
     for e in events:
+        svc = e["service"]
+        if str(e.get("state") or "").lower() in ("failure", "error"):
+            excluded_by_service[svc] = excluded_by_service.get(svc, 0) + 1
+            continue  # 失败的部署从未生效，不能拿开始构建时间来充数
         delta = (e["deployed_at"] - e["commit_at"]).total_seconds()
         if delta < 0:
             continue  # 时间倒挂，多半是 rebase 或时区问题，剔除不猜
-        by_service.setdefault(e["service"], []).append(delta)
-    return {svc: summarize_seconds(v) for svc, v in by_service.items()}
+        by_service.setdefault(svc, []).append(delta)
+        if e.get("deployed_at_source", "status") != "status":
+            proxy_by_service[svc] = proxy_by_service.get(svc, 0) + 1
+    out = {}
+    for svc, values in by_service.items():
+        s = summarize_seconds(values)
+        s["proxy"] = proxy_by_service.get(svc, 0)
+        s["excluded"] = excluded_by_service.get(svc, 0)
+        out[svc] = s
+    return out
 
 
 def compute_deploy_frequency(events, window_days):
-    """每服务每周部署次数。"""
+    """每服务每周成功进入生产的次数。
+    部署失败的不算一次发布；状态未知的无法证伪，仍计入但单独留痕。"""
     if not events:
         return {}
     by_service = {}
+    excluded = {}
+    unknown = {}
     for e in events:
-        by_service.setdefault(e["service"], []).append(e["deployed_at"])
+        svc = e["service"]
+        state = str(e.get("state") or "").lower()
+        if state in ("failure", "error"):
+            excluded[svc] = excluded.get(svc, 0) + 1
+            continue  # 失败的部署没有"进入生产"
+        by_service.setdefault(svc, []).append(e["deployed_at"])
+        if state == "unknown":
+            unknown[svc] = unknown.get(svc, 0) + 1
     out = {}
     for svc, times in by_service.items():
         weeks = max(window_days / 7.0, 1.0)
-        out[svc] = round(len(times) / weeks, 2)
+        out[svc] = {
+            "per_week": round(len(times) / weeks, 2),
+            "count": len(times),
+            "excluded": excluded.get(svc, 0),
+            "unknown": unknown.get(svc, 0),
+        }
     return out
 
 
@@ -500,6 +540,9 @@ def write_csv(path, rows):
             w.writerow({k: r.get(k, "") for k in fields})
 
 
+PROXY_LIMIT = 0.3     # 拿不到部署状态的比例超过三成，lead time 只能当下限（与导出自检同一口径）
+
+
 def grade_by_sample(count):
     """与 probe.py 同一套规则：0 条 C，少于 20 条 B，否则 A。
     两边规则必须一致，否则体检说 B、取数说 A，看的人不知道该信哪个。"""
@@ -515,23 +558,46 @@ def build_rows(events, ci_runs, failures, defects, window_days):
 
     lt = compute_lead_time(events)
     for svc, s in lt.items():
+        proxy = s.get("proxy", 0)
+        ratio = proxy / float(s["count"]) if s["count"] else 0.0
+        if ratio > PROXY_LIMIT:
+            # 拿不到生效时间（部署失败、或压根没状态）时 deployed_at 退回"开始构建"，
+            # 测到的是入队延迟而不是交付时间，只能当下限用。
+            lt_grade = "C"
+            lt_note = ("%d/%d 条未取到生效时间（部署失败或无状态），"
+                       "实为「合入主干→开始构建」延迟，仅作下限" % (proxy, s["count"]))
+        else:
+            lt_grade = grade_by_sample(s["count"])
+            lt_note = ("合入主干到生产生效" if s["count"] >= 20
+                       else "样本 %d 条，不足 20，仅作参考" % s["count"])
+            if proxy:
+                # 少量缺失不影响主结论，但必须留痕，不能悄悄混进去
+                lt_note += "；其中 %d 条未取到生效时间（部署失败或无状态），按开始构建时间计" % proxy
+        if s.get("excluded"):
+            # 剔除本身会影响样本量，写出来才查得清为什么 count 和部署数对不上
+            lt_note += "；已剔除 %d 条失败部署" % s["excluded"]
         rows.append({
             "metric": "lead_time", "service": svc,
             "value": fmt_hours(s["p50"]), "count": s["count"],
             "p50": fmt_hours(s["p50"]), "p90": fmt_hours(s["p90"]),
             "max": fmt_hours(s["max"]), "window": "%d 天" % window_days,
-            "grade": grade_by_sample(s["count"]),
-            "note": "合入主干到生产生效" if s["count"] >= 20 else "样本 %d 条，不足 20，仅作参考" % s["count"],
+            "grade": lt_grade,
+            "note": lt_note,
         })
 
     df = compute_deploy_frequency(events, window_days)
     for svc, v in df.items():
+        df_note = "成功进入生产的部署"
+        if v["excluded"]:
+            df_note += "；已剔除 %d 条失败部署" % v["excluded"]
+        if v["unknown"]:
+            df_note += "；其中 %d 条状态未知，按成功计" % v["unknown"]
         rows.append({
             "metric": "deploy_frequency", "service": svc,
-            "value": "%s 次/周" % v, "count": "", "p50": "", "p90": "", "max": "",
+            "value": "%s 次/周" % v["per_week"], "count": "", "p50": "", "p90": "", "max": "",
             "window": "%d 天" % window_days,
-            "grade": grade_by_sample(int(round(v * window_days / 7.0))),
-            "note": "成功进入生产的部署",
+            "grade": grade_by_sample(v["count"]),
+            "note": df_note,
         })
 
     ci = compute_ci_duration(ci_runs)
@@ -669,7 +735,44 @@ def selftest():
           % ("PASS" if ok6 else "FAIL"))
 
     ok7 = selftest_export()
-    return 0 if (ok and ok2 and ok3 and ok4 and ok5 and ok6 and ok7) else 1
+
+    # 拿不到部署状态时（deployed_at 退回开始构建时刻），lead time 必须降档注明下限；
+    # 少量缺失只留痕、不改档，否则真实数据几乎永远进不了 A 档。
+    def _lt_row(evts):
+        return [r for r in build_rows(evts, ci_runs, failures, defects, 84)
+                if r["metric"] == "lead_time"][0]
+
+    all_proxy = _lt_row([dict(e, deployed_at_source="created_at") for e in events])
+    part_proxy = _lt_row([dict(e, deployed_at_source="created_at") if i == 0 else e
+                          for i, e in enumerate(events)])
+    ok8 = (all_proxy["grade"] == "C" and "下限" in all_proxy["note"]
+           and "未取到生效时间" in all_proxy["note"]
+           and part_proxy["grade"] == "B"          # 1/12 未超三成，档位不变
+           and "1 条未取到生效时间" in part_proxy["note"])
+    print("[自检] 缺状态：全缺降 C 并注明下限（%s）；少量缺失保留档位但留痕（%s / %s）-> %s"
+          % (all_proxy["grade"], part_proxy["grade"], part_proxy["note"],
+             "PASS" if ok8 else "FAIL"))
+
+    # 部署失败从未生效，不能进 lead_time 分母
+    mixed = [dict(e, state="failure") if i < 2 else dict(e, state="success")
+             for i, e in enumerate(events)]
+    mrow = _lt_row(mixed)
+    ok9 = (mrow["count"] == 10 and "已剔除 2 条失败部署" in mrow["note"])
+    print("[自检] 失败部署剔除：12 条含 2 条 failure -> 样本 %d（期望 10），note=%s -> %s"
+          % (mrow["count"], mrow["note"], "PASS" if ok9 else "FAIL"))
+
+    # 发布频率同样只算成功进入生产的部署
+    freq = compute_deploy_frequency(mixed, 84)["order-svc"]
+    frow = [r for r in build_rows(mixed, ci_runs, failures, defects, 84)
+            if r["metric"] == "deploy_frequency"][0]
+    ok10 = (freq["count"] == 10 and freq["excluded"] == 2
+            and abs(freq["per_week"] - round(10 / 12.0, 2)) < 1e-9
+            and "已剔除 2 条失败部署" in frow["note"])
+    print("[自检] 发布频率剔除失败部署：%s 次/周（期望 %s，分母 10 条）-> %s"
+          % (freq["per_week"], round(10 / 12.0, 2), "PASS" if ok10 else "FAIL"))
+
+    return 0 if (ok and ok2 and ok3 and ok4 and ok5 and ok6 and ok7
+                 and ok8 and ok9 and ok10) else 1
 
 
 # ---------------------------------------------------------------- 入口
